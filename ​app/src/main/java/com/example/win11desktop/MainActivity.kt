@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.PointerIcon
 import android.view.View
@@ -30,8 +31,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var imgWallpaper: ImageView
     private lateinit var startMenuCard: LinearLayout
     private lateinit var windowExplorer: LinearLayout
+    private lateinit var txtExplorerContent: TextView
     private lateinit var txtClock: TextView
     private lateinit var txtDate: TextView
+
+    private var isMaximized = false
+    private var savedScale = 1f
+    private var savedX = 0f
+    private var savedY = 0f
 
     private val handler = Handler(Looper.getMainLooper())
     private val clockRunnable = object : Runnable {
@@ -51,20 +58,31 @@ class MainActivity : AppCompatActivity() {
         imgWallpaper = findViewById(R.id.imgWallpaper)
         startMenuCard = findViewById(R.id.startMenuCard)
         windowExplorer = findViewById(R.id.windowExplorer)
+        txtExplorerContent = findViewById(R.id.txtExplorerContent)
         txtClock = findViewById(R.id.txtClock)
         txtDate = findViewById(R.id.txtDate)
 
         val btnStart = findViewById<ImageButton>(R.id.btnStart)
         val btnSearch = findViewById<ImageButton>(R.id.btnSearch)
         val btnExplorer = findViewById<ImageButton>(R.id.btnExplorer)
+        val btnMinimizeWindow = findViewById<TextView>(R.id.btnMinimizeWindow)
+        val btnMaximizeWindow = findViewById<TextView>(R.id.btnMaximizeWindow)
         val btnCloseWindow = findViewById<ImageButton>(R.id.btnCloseWindow)
         val btnPower = findViewById<ImageButton>(R.id.btnPower)
         val iconThisPc = findViewById<LinearLayout>(R.id.iconThisPc)
         val iconRecycleBin = findViewById<LinearLayout>(R.id.iconRecycleBin)
         val windowHeader = findViewById<LinearLayout>(R.id.windowHeader)
 
-        // مؤشرات الماوس على العناصر التفاعلية (Android 7+)
-        setHoverHandCursor(btnStart, btnSearch, btnExplorer, btnCloseWindow, btnPower, iconThisPc, iconRecycleBin)
+        val navDesktop = findViewById<TextView>(R.id.navDesktop)
+        val navDocuments = findViewById<TextView>(R.id.navDocuments)
+        val navDownloads = findViewById<TextView>(R.id.navDownloads)
+        val navPictures = findViewById<TextView>(R.id.navPictures)
+
+        setHoverHandCursor(
+            btnStart, btnSearch, btnExplorer, btnMinimizeWindow, btnMaximizeWindow,
+            btnCloseWindow, btnPower, iconThisPc, iconRecycleBin,
+            navDesktop, navDocuments, navDownloads, navPictures
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             windowHeader.pointerIcon = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_GRAB)
         }
@@ -75,7 +93,6 @@ class MainActivity : AppCompatActivity() {
             if (startMenuCard.visibility == View.VISIBLE) toggleStartMenu()
         }
 
-        // كليك يمين بالماوس على سطح المكتب (قائمة سياق)
         desktopRoot.setOnTouchListener { v, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN &&
                 (event.buttonState and MotionEvent.BUTTON_SECONDARY) != 0
@@ -96,6 +113,45 @@ class MainActivity : AppCompatActivity() {
         iconThisPc.setOnClickListener { btnExplorer.performClick() }
         btnCloseWindow.setOnClickListener { windowExplorer.visibility = View.GONE }
 
+        btnMinimizeWindow.setOnClickListener {
+            windowExplorer.scaleX = 1f
+            windowExplorer.scaleY = 1f
+            isMaximized = false
+            windowExplorer.visibility = View.GONE
+        }
+
+        btnMaximizeWindow.setOnClickListener {
+            if (!isMaximized) {
+                savedScale = windowExplorer.scaleX
+                savedX = windowExplorer.x
+                savedY = windowExplorer.y
+                windowExplorer.animate().scaleX(1.18f).scaleY(1.18f).setDuration(150).start()
+                isMaximized = true
+            } else {
+                windowExplorer.animate()
+                    .scaleX(savedScale)
+                    .scaleY(savedScale)
+                    .x(savedX)
+                    .y(savedY)
+                    .setDuration(150)
+                    .start()
+                isMaximized = false
+            }
+        }
+
+        navDesktop.setOnClickListener {
+            txtExplorerContent.text = "Desktop\n• Win11_Notes.txt\n• Wallpaper_Dark.png"
+        }
+        navDocuments.setOnClickListener {
+            txtExplorerContent.text = "Documents\n• Project_Notes.docx\n• Budget_2026.xlsx"
+        }
+        navDownloads.setOnClickListener {
+            txtExplorerContent.text = "Downloads\n• Win11DesktopAndroid-debug.apk"
+        }
+        navPictures.setOnClickListener {
+            txtExplorerContent.text = "Pictures\n• Fluent_Bloom.png\n• Mica_Dark.jpg"
+        }
+
         btnSearch.setOnClickListener {
             if (startMenuCard.visibility != View.VISIBLE) toggleStartMenu()
             findViewById<View>(R.id.edtStartSearch).requestFocus()
@@ -109,7 +165,6 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Sleep / Shut down", Toast.LENGTH_SHORT).show()
         }
 
-        // سحب نافذة File Explorer باللمس أو الزر الأيسر للماوس
         var dX = 0f
         var dY = 0f
         var isDragging = false
@@ -145,7 +200,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // عجلة الماوس (Scroll) لتكبير/تصغير النافذة بشكل بسيط
         windowExplorer.setOnGenericMotionListener { _, event ->
             if (event.action == MotionEvent.ACTION_SCROLL) {
                 val vScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
@@ -160,6 +214,45 @@ class MainActivity : AppCompatActivity() {
         }
 
         handler.post(clockRunnable)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            when {
+                event.keyCode == KeyEvent.KEYCODE_ESCAPE -> {
+                    when {
+                        windowExplorer.visibility == View.VISIBLE -> {
+                            windowExplorer.visibility = View.GONE
+                            return true
+                        }
+                        startMenuCard.visibility == View.VISIBLE -> {
+                            toggleStartMenu()
+                            return true
+                        }
+                    }
+                }
+                event.keyCode == KeyEvent.KEYCODE_F4 && event.isAltPressed -> {
+                    if (windowExplorer.visibility == View.VISIBLE) {
+                        windowExplorer.visibility = View.GONE
+                    } else {
+                        finish()
+                    }
+                    return true
+                }
+                event.keyCode == KeyEvent.KEYCODE_E && event.isCtrlPressed -> {
+                    startMenuCard.visibility = View.GONE
+                    setWallpaperBlur(false)
+                    windowExplorer.visibility = View.VISIBLE
+                    return true
+                }
+                event.keyCode == KeyEvent.KEYCODE_F && event.isCtrlPressed -> {
+                    if (startMenuCard.visibility != View.VISIBLE) toggleStartMenu()
+                    findViewById<View>(R.id.edtStartSearch).requestFocus()
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun setHoverHandCursor(vararg views: View) {
@@ -206,6 +299,7 @@ class MainActivity : AppCompatActivity() {
                 "Reset Size" -> {
                     windowExplorer.scaleX = 1f
                     windowExplorer.scaleY = 1f
+                    isMaximized = false
                 }
                 "Close Window" -> windowExplorer.visibility = View.GONE
             }
