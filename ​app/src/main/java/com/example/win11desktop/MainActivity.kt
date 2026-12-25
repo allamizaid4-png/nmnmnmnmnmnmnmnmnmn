@@ -8,10 +8,12 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
+import android.view.PointerIcon
 import android.view.View
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -61,10 +63,28 @@ class MainActivity : AppCompatActivity() {
         val iconRecycleBin = findViewById<LinearLayout>(R.id.iconRecycleBin)
         val windowHeader = findViewById<LinearLayout>(R.id.windowHeader)
 
+        // مؤشرات الماوس على العناصر التفاعلية (Android 7+)
+        setHoverHandCursor(btnStart, btnSearch, btnExplorer, btnCloseWindow, btnPower, iconThisPc, iconRecycleBin)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            windowHeader.pointerIcon = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_GRAB)
+        }
+
         btnStart.setOnClickListener { toggleStartMenu() }
 
         desktopRoot.setOnClickListener {
             if (startMenuCard.visibility == View.VISIBLE) toggleStartMenu()
+        }
+
+        // كليك يمين بالماوس على سطح المكتب (قائمة سياق)
+        desktopRoot.setOnTouchListener { v, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN &&
+                (event.buttonState and MotionEvent.BUTTON_SECONDARY) != 0
+            ) {
+                showDesktopContextMenu(v, event.x, event.y)
+                true
+            } else {
+                false
+            }
         }
 
         btnExplorer.setOnClickListener {
@@ -89,28 +109,109 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Sleep / Shut down", Toast.LENGTH_SHORT).show()
         }
 
+        // سحب نافذة File Explorer باللمس أو الزر الأيسر للماوس
         var dX = 0f
         var dY = 0f
-        windowHeader.setOnTouchListener { v, event ->
-            when (event.action) {
+        var isDragging = false
+        windowHeader.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    dX = v.rootView.let { windowExplorer.x - event.rawX }
+                    if ((event.buttonState and MotionEvent.BUTTON_SECONDARY) != 0) {
+                        showWindowContextMenu(windowHeader)
+                        return@setOnTouchListener true
+                    }
+                    dX = windowExplorer.x - event.rawX
                     dY = windowExplorer.y - event.rawY
+                    isDragging = true
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        windowHeader.pointerIcon = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_GRABBING)
+                    }
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    windowExplorer.animate()
-                        .x(event.rawX + dX)
-                        .y(event.rawY + dY)
-                        .setDuration(0)
-                        .start()
+                    if (!isDragging) return@setOnTouchListener false
+                    windowExplorer.x = event.rawX + dX
+                    windowExplorer.y = event.rawY + dY
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    isDragging = false
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        windowHeader.pointerIcon = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_GRAB)
+                    }
                     true
                 }
                 else -> false
             }
         }
 
+        // عجلة الماوس (Scroll) لتكبير/تصغير النافذة بشكل بسيط
+        windowExplorer.setOnGenericMotionListener { _, event ->
+            if (event.action == MotionEvent.ACTION_SCROLL) {
+                val vScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+                val delta = if (vScroll > 0) 0.05f else -0.05f
+                val nextScale = (windowExplorer.scaleX + delta).coerceIn(0.8f, 1.35f)
+                windowExplorer.scaleX = nextScale
+                windowExplorer.scaleY = nextScale
+                true
+            } else {
+                false
+            }
+        }
+
         handler.post(clockRunnable)
+    }
+
+    private fun setHoverHandCursor(vararg views: View) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val hand = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_HAND)
+            views.forEach { it.pointerIcon = hand }
+        }
+    }
+
+    private fun showDesktopContextMenu(anchor: View, x: Float, y: Float) {
+        val anchorView = View(this).apply {
+            this.x = x
+            this.y = y
+        }
+        (anchor as? ConstraintLayout)?.addView(anchorView, 1, 1)
+        val popup = PopupMenu(this, anchorView)
+        popup.menu.add("Refresh")
+        popup.menu.add("Open File Explorer")
+        popup.menu.add("Toggle Start")
+        popup.setOnMenuItemClickListener { item ->
+            when (item.title) {
+                "Refresh" -> Toast.makeText(this, "Desktop refreshed", Toast.LENGTH_SHORT).show()
+                "Open File Explorer" -> {
+                    startMenuCard.visibility = View.GONE
+                    setWallpaperBlur(false)
+                    windowExplorer.visibility = View.VISIBLE
+                }
+                "Toggle Start" -> toggleStartMenu()
+            }
+            true
+        }
+        popup.setOnDismissListener {
+            (anchor as? ConstraintLayout)?.removeView(anchorView)
+        }
+        popup.show()
+    }
+
+    private fun showWindowContextMenu(anchor: View) {
+        val popup = PopupMenu(this, anchor)
+        popup.menu.add("Reset Size")
+        popup.menu.add("Close Window")
+        popup.setOnMenuItemClickListener { item ->
+            when (item.title) {
+                "Reset Size" -> {
+                    windowExplorer.scaleX = 1f
+                    windowExplorer.scaleY = 1f
+                }
+                "Close Window" -> windowExplorer.visibility = View.GONE
+            }
+            true
+        }
+        popup.show()
     }
 
     private fun toggleStartMenu() {
@@ -123,4 +224,44 @@ class MainActivity : AppCompatActivity() {
                 .alpha(1f)
                 .translationY(0f)
                 .setDuration(180)
-                .
+                .start()
+            setWallpaperBlur(true)
+        } else {
+            startMenuCard.animate()
+                .alpha(0f)
+                .translationY(40f)
+                .setDuration(140)
+                .withEndAction { startMenuCard.visibility = View.GONE }
+                .start()
+            setWallpaperBlur(false)
+        }
+    }
+
+    private fun setWallpaperBlur(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            imgWallpaper.setRenderEffect(
+                if (enabled) RenderEffect.createBlurEffect(28f, 28f, Shader.TileMode.CLAMP)
+                else null
+            )
+        }
+    }
+
+    private fun updateClockAndDate() {
+        val now = Date()
+        txtClock.text = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(now)
+        txtDate.text = SimpleDateFormat("MM/dd/yyyy", Locale.getDefault()).format(now)
+    }
+
+    private fun hideSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        handler.removeCallbacks(clockRunnable)
+    }
+}
