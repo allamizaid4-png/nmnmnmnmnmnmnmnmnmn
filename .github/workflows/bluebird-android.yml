@@ -34,7 +34,7 @@ jobs:
 
       - name: Build Bluebird debug APK
         working-directory: Bluebird
-        run: ./gradlew --no-daemon --stacktrace assembleDebug
+        run: chmod +x gradlew && ./gradlew --no-daemon --stacktrace assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
