@@ -8,6 +8,7 @@ on:
     paths:
       - ".gitmodules"
       - "Bluebird/**"
+      - "scripts/**"
       - ".github/workflows/bluebird-android.yml"
 
 permissions:
@@ -34,7 +35,7 @@ jobs:
 
       - name: Build Bluebird debug APK
         working-directory: Bluebird
-        run: chmod +x gradlew && ./gradlew --no-daemon --stacktrace assembleDebug
+        run: chmod +x gradlew && bash ../scripts/apply-bluebird-performance.sh && ./gradlew --no-daemon --stacktrace assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
