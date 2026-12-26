@@ -1,0 +1,3 @@
+[submodule "Bluebird"]
+	path = Bluebird
+	url = https://github.com/trebronwayne/bluebird.git
